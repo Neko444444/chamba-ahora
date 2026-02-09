@@ -1,0 +1,164 @@
+import streamlit as st
+import pandas as pd
+from datetime import datetime
+
+# ---------------- CONFIGURACIÓN ----------------
+st.set_page_config(
+    page_title="Chamba Ahora",
+    page_icon="⚡",
+    layout="wide",
+    initial_sidebar_state="expanded"
+)
+
+# ---------------- ESTILOS CSS PERSONALIZADOS ----------------
+st.markdown("""
+<style>
+    [data-testid="stAppViewContainer"] {
+        background-color: #f8fafc;
+    }
+    .main-title {
+        color: #1e40af;
+        font-size: 3rem;
+        font-weight: 800;
+        margin-bottom: 0;
+    }
+    .card {
+        padding: 24px;
+        border-radius: 16px;
+        background-color: white;
+        border: 1px solid #e2e8f0;
+        box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1);
+        margin-bottom: 20px;
+        transition: transform 0.2s;
+    }
+    .card:hover {
+        transform: translateY(-5px);
+        border-color: #3b82f6;
+    }
+    .badge {
+        display: inline-block;
+        padding: 4px 12px;
+        border-radius: 9999px;
+        font-size: 12px;
+        font-weight: 600;
+        margin-right: 8px;
+    }
+    .badge-cat { background-color: #dbeafe; color: #1e40af; }
+    .badge-type { background-color: #fef3c7; color: #92400e; }
+    .job-title { color: #111827; margin-bottom: 5px; font-size: 1.4rem; }
+</style>
+""", unsafe_allow_html=True)
+
+# ---------------- BASE DE DATOS TEMPORAL ----------------
+if "jobs_db" not in st.session_state:
+    st.session_state.jobs_db = pd.DataFrame(columns=[
+        "ID", "Título", "Empresa", "Categoría", "Tipo", "Descripción", "Fecha"
+    ])
+
+# ---------------- SIDEBAR ----------------
+with st.sidebar:
+    st.image("https://cdn-icons-png.flaticon.com/512/1063/1063196.png", width=100)
+    st.markdown("# Chamba Ahora")
+    st.write("Encuentra camello rápido.")
+    st.divider()
+    choice = st.radio(
+        "Menú de navegación",
+        ["🔍 Buscar Chamba", "📢 Publicar Vacante", "⚙️ Panel Admin"]
+    )
+    st.divider()
+    st.info("💡 **Dato:** Las vacantes remotas han crecido un 40% este año.")
+
+# ======================================================
+# 🔍 SECCIÓN: BUSCAR TRABAJO
+# ======================================================
+if choice == "🔍 Buscar Chamba":
+    st.markdown('<h1 class="main-title">Encuentra tu próxima chamba ⚡</h1>', unsafe_allow_html=True)
+    st.write("Explora las mejores oportunidades laborales en tiempo real.")
+    
+    col1, col2, col3 = st.columns([2, 1, 1])
+    with col1:
+        query = st.text_input("¿Qué buscas? (ej. Programador, Mesero, Contador)", placeholder="Palabra clave...")
+    with col2:
+        cat = st.selectbox("Categoría", ["Todas", "Tecnología", "Ventas", "Servicios", "Diseño", "Otros"])
+    with col3:
+        st.write(" ") # Espaciador
+        if st.button("Limpiar Filtros", use_container_width=True):
+            st.rerun()
+
+    df = st.session_state.jobs_db.copy()
+
+    # Filtros lógicos
+    if cat != "Todas":
+        df = df[df["Categoría"] == cat]
+    if query:
+        df = df[df["Título"].str.contains(query, case=False, na=False) | 
+                df["Descripción"].str.contains(query, case=False, na=False)]
+
+    st.divider()
+
+    if df.empty:
+        st.warning("No encontramos resultados. ¡Sé el primero en publicar una vacante!")
+    else:
+        for _, row in df.iterrows():
+            with st.container():
+                st.markdown(f"""
+                <div class="card">
+                    <div class="job-title"><strong>{row['Título']}</strong></div>
+                    <div style="color: #6b7280; margin-bottom: 12px;">🏢 {row['Empresa']}</div>
+                    <span class="badge badge-cat">📂 {row['Categoría']}</span>
+                    <span class="badge badge-type">🏠 {row['Tipo']}</span>
+                    <p style="margin-top:15px; color: #374151;">{row['Descripción'][:200]}...</p>
+                    <hr style="border: 0.5px solid #f1f5f9;">
+                    <small style="color: #9ca3af;">📅 Publicado el: {row['Fecha']}</small>
+                </div>
+                """, unsafe_allow_html=True)
+                if st.button(f"Postularme a {row['Título']}", key=row["ID"]):
+                    st.success(f"¡Genial! Tu perfil ha sido enviado a {row['Empresa']}.")
+
+# ======================================================
+# 📢 SECCIÓN: PUBLICAR VACANTE
+# ======================================================
+elif choice == "📢 Publicar Vacante":
+    st.markdown('<h1 class="main-title">Publica una vacante</h1>', unsafe_allow_html=True)
+    st.write("Llega a miles de candidatos en segundos.")
+
+    with st.form("job_form", clear_on_submit=True):
+        c1, c2 = st.columns(2)
+        with c1:
+            title = st.text_input("📌 Título del puesto*", placeholder="Ej: Desarrollador Web")
+            company = st.text_input("🏢 Empresa*", placeholder="Ej: Chamba Corp")
+            category = st.selectbox("📂 Categoría", ["Tecnología", "Ventas", "Servicios", "Diseño", "Otros"])
+        with c2:
+            job_type = st.select_slider("🏠 Modalidad", options=["Presencial", "Híbrido", "Remoto"])
+            desc = st.text_area("📝 Descripción y Requisitos*", placeholder="Cuéntanos qué buscas...")
+
+        submitted = st.form_submit_button("🚀 ¡Lanzar Vacante Ahora!", use_container_width=True)
+
+        if submitted:
+            if title and company and desc:
+                new_job = {
+                    "ID": f"CH-{len(st.session_state.jobs_db) + 100}",
+                    "Título": title,
+                    "Empresa": company,
+                    "Categoría": category,
+                    "Tipo": job_type,
+                    "Descripción": desc,
+                    "Fecha": datetime.now().strftime("%d/%m/%Y")
+                }
+                st.session_state.jobs_db = pd.concat([st.session_state.jobs_db, pd.DataFrame([new_job])], ignore_index=True)
+                st.balloons()
+                st.success("✅ ¡Publicado con éxito en Chamba Ahora!")
+            else:
+                st.error("Por favor rellena todos los campos obligatorios (*)")
+
+# ======================================================
+# ⚙️ SECCIÓN: ADMIN
+# ======================================================
+elif choice == "⚙️ Panel Admin":
+    st.subheader("📊 Control de Datos")
+    st.write("Vista interna de todas las vacantes activas.")
+    st.dataframe(st.session_state.jobs_db, use_container_width=True)
+    
+    if st.button("Borrar todas las vacantes (Reset)"):
+        st.session_state.jobs_db = pd.DataFrame(columns=["ID", "Título", "Empresa", "Categoría", "Tipo", "Descripción", "Fecha"])
+        st.rerun()
